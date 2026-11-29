@@ -31,6 +31,14 @@ for(const paragraph of document.querySelectorAll('#memorial p, .card[data-line="
 }
 
 
+const memorialStory=document.querySelector('#memorial .unified-story');
+if(memorialStory&&!memorialStory.querySelector('#legacy-honored')){
+ const tribute=document.createElement('section');
+ tribute.id='legacy-honored';
+ tribute.innerHTML='<h3>Share a memory of Drew</h3><p>Help keep Drew’s legacy alive. Visit his Legacy Honored memorial page to post your own stories, memories and photos of Drew, and share them with others who knew and loved him.</p><p><a href="https://app.legacyhonored.com/pages/bio/b8d8d5c7-86f1-4adc-9941-80e0036b00EF" target="_blank" rel="noopener noreferrer">Share stories and photos on Legacy Honored</a></p>';
+ const mission=memorialStory.querySelector('#our-mission');
+ if(mission)mission.before(tribute);else memorialStory.append(tribute);
+}
 const memorialGallery=document.querySelector('#memorial .legacy-photo-grid');
 if(memorialGallery){
  const sections=document.createElement('div');
