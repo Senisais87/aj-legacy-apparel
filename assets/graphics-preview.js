@@ -24,7 +24,11 @@
  }
  function artwork(v) {
   const [iw, ih] = sizeOf(v.original);
-  const box = v.rawArt ? [0,0,1,1] : scriptureBounds[v.artKey] || v.mainBox ||
+  // Gym selections are standalone prints, including on collection cards.
+  const gymPrint = v.artKey?.startsWith('selected-gym-');
+  const box = v.artKey==='selected-gym-board-iron-sharpens-iron' ? [0,0,1,.69] :
+   v.artKey==='selected-gym-board-strength-through-christ' ? [.03,.035,.94,.69] :
+   gymPrint || v.rawArt ? [0,0,1,1] : scriptureBounds[v.artKey] || v.mainBox ||
    (v.originalSide === 'Front' ? [.27,.23,.46,.55] : [.64,.22,.27,.51]);
   const [x,y,w,h] = box.map((n,i) => n * (i % 2 ? ih : iw));
   const ratio = Math.min(1, 680 / Math.max(w,h));
@@ -38,14 +42,14 @@
    stripes.paint(cut, ['orange', 'y', [[.13,.358,.74,.055],[.13,.62,.74,.055]]], ['#d7d9dc']);
    return cut.canvas;
   }
-  if(v.rawArt && v.artKey !== 'selected-gym-01') return cut.canvas;
+  if((gymPrint || v.rawArt) && v.artKey !== 'selected-gym-01') return cut.canvas;
   const pixels = cut.getImageData(0,0,cut.canvas.width,cut.canvas.height);
   const [fabric, ink] = scriptureCutoffs[v.artKey] || [37, 110];
   for(let i=0;i<pixels.data.length;i+=4){
    const r=pixels.data[i],g=pixels.data[i+1],b=pixels.data[i+2];
    const hi=Math.max(r,g,b),lo=Math.min(r,g,b);
-   if(v.rawArt && lo>177 && hi-lo<17) pixels.data[i+3]=0;
-   if(!v.rawArt && hi-lo<30) pixels.data[i+3]*=Math.max(0,Math.min(1,(hi-fabric)/(ink-fabric)));
+   if((gymPrint || v.rawArt) && lo>177 && hi-lo<17) pixels.data[i+3]=0;
+   if(!gymPrint && !v.rawArt && hi-lo<30) pixels.data[i+3]*=Math.max(0,Math.min(1,(hi-fabric)/(ink-fabric)));
   }
   cut.putImageData(pixels,0,0);
   if (v.artKey === 'concept-law-scripture') {
@@ -105,9 +109,9 @@
     }else{
      const catalog=window.AJGarments;
      const profile=catalog.styles[v.style];
-     const fit=canvas.closest('#garment-preview') && document.querySelector('#custom-form')?.querySelector('#fit, #quote-fit')?.value;
+     const garmentFit=canvas.closest('#garment-preview') && document.querySelector('#custom-form')?.querySelector('#fit, #quote-fit')?.value;
      const model=catalog.models[v.style];
-     const photos=get(catalog.modelImage(v.style,fit));
+     const photos=get(catalog.modelImage(v.style,garmentFit));
      const logo=get(new URL('logo.png',root).href);
      if(!photos.naturalWidth||!logo.naturalWidth)return false;
      const size=420;
