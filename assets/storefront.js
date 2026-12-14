@@ -2,6 +2,18 @@
 (()=>{
 'use strict';
 /* Refresh shared header stylesheet when a new storefront build is published. */
+const frames=document.createElement('style');
+frames.textContent=`
+body #shopping-flow #product-grid .product-tile img,
+body #grid .tile img, body #k9-products .tile img,
+body #grid .tile canvas, body #k9-products .tile canvas {
+ display:block; width:100%!important; height:auto!important;
+ aspect-ratio:840 / 538!important; object-fit:contain!important;
+ object-position:center!important; max-height:none!important; margin:0 auto;
+}
+body #shopping-flow #product-grid .product-tile:not([hidden]) {display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start}
+`;
+document.head.append(frames);
 const cssVersion='worn-models-1';
 for(const link of document.querySelectorAll('link[rel="stylesheet"]')){
  try{const u=new URL(link.href,document.baseURI);if(u.pathname.endsWith('/assets/storefront.css')){u.searchParams.set('v',cssVersion);if(link.href!==u.href)link.href=u.href;}}catch(_e){}
@@ -346,6 +358,56 @@ const boardFamilies={
  'memorial-shield-cap':{title:'Memorial AJ Shield Cap',label:'Cap style',options:[['memorial-shield-cap','Black embroidered'],['memorial-patch-cap','Gray leather patch']]},
 };
 
+// Fit the original embroidered front panels to the crewneck portrait.
+function capPortrait(face,brim,hat,id){
+ const out=document.createElement('canvas');
+ out.width=600;out.height=384;
+ const ctx=out.getContext('2d');
+ const pair=id.includes('hatdept');
+ const panels=pair?[[.005,.112,.50,.77],[.516,.145,.465,.74]]:{
+ 'memorial-line-cap':[[.183,.16,.646,.564]],
+ 'fire-cap':[[.07,.05,.86,.68]],'ems-cap':[[.08,.07,.86,.65]],'dispatch-cap':[[.04,.04,.92,.66]],'responder-cap':[[.13,.13,.735,.59]],
+ 'shield-trucker':[[.097,0,.78,.68]],
+ 'doc-shield-cap':[[.082,.02,.815,.66]],
+ 'aj-legacy-training-cap':[[.1,0,.78,.68]],
+ 'memorial-shield-cap':[[.12,0,.746,.65]],
+ 'thin-blue-line-training-cap':[[.03,0,.91,.63]]
+ }[id]||[[.03,.04,.94,.655]];
+ panels.forEach(([x,y,w,h],n)=>{
+  ctx.save();
+  ctx.beginPath();ctx.rect(n*300,0,pair?300:600,384);ctx.clip();
+  ctx.translate(pair?150+n*300:300,0);
+  ctx.scale(2.06,2.06);
+  ctx.drawImage(face,60,0,1,1,-150,0,300,30);
+  ctx.drawImage(face,60,0,300,160,-150,29,300,160);
+  ctx.drawImage(brim,-47,4,94,70);
+  ctx.save();ctx.beginPath();ctx.moveTo(-47,55);
+  ctx.bezierCurveTo(-47,-13,47,-13,47,55);
+  ctx.quadraticCurveTo(0,41,-47,55);ctx.clip();
+  ctx.fillStyle='#161618';ctx.fillRect(-47,0,94,60);
+  ctx.drawImage(hat,x*hat.width,y*hat.height,w*hat.width,h*hat.height,-47,4,94,52);
+  ctx.restore();ctx.restore();
+ });
+ return out.toDataURL('image/jpeg',.93);
+}
+
+const portraits=new Map();
+function modelCap(photo,key,source,detail=false){
+ const id=key.replace(/^(board-merch-|selected-gym-board-)/,'');
+ if(!portraits.has(id)){
+  const files=['assets/models/worn/crewneck.webp','assets/studio-merch/assets-merch-individual-thin-blue-line-cap.webp',source];
+  portraits.set(id,Promise.all(files.map(path=>{
+   const img=new Image();img.src=url(path);return img.decode().then(()=>img);
+  })).then(images=>capPortrait(...images,id)));
+ }
+ portraits.get(id).then(src=>{
+  if(!photo.isConnected)return;
+  const model=detail?document.createElement('img'):photo;
+  model.alt=photo.alt+' — modeled cap preview';model.src=src;
+  if(detail){model.style.cssText='width:100%;height:auto;object-fit:contain';photo.before(model);}
+ }).catch(()=>portraits.delete(id));
+}
+
 function merchTile(title,source,href){
  const tile=document.createElement('a');
  tile.className='tile';tile.href=href;
@@ -466,7 +528,7 @@ if(window.AJStore){
     // Use the same collar-only garment composition as the live product proof.
     // Replace the original image node so its pending legacy preview cannot overwrite it.
     const thumbnail=image.cloneNode(false);
-    thumbnail.removeAttribute('src');
+    thumbnail.src=boardImage(boardId);
     image.replaceWith(thumbnail);
     boardControls(item,thumbnail,null,true);
    }
@@ -734,10 +796,21 @@ loadPresentation('assets/studio-merch.js?v=5',()=>{
    if(!item||!original||item.boardMerch&&/tee|hoodie|quarter-zip|flag-top|joggers|shorts/i.test(item.title+' '+item.img))continue;
    if(!item.accessory&&!/hat|cap|headwear/i.test(item.title)){
     const side=item.side||(item.eventApproved||item.img.startsWith('selected-gym-')&&!item.quoteDesign?'Front':undefined);
-    store.renderThumbnail(original,side?{...item,side}:item,line);
+    // Detach the legacy lazy loader so it cannot restore a flat image.
+    const model=original.cloneNode(false);
+    original.replaceWith(model);
+    store.renderThumbnail(model,side?{...item,side}:item,line);
     continue;
    }
    const source=item.img.startsWith('selected-gym-')&&!item.accessory?boardImage(item.img):assets[item.img];
+   if(/headwear|\bcap\b/i.test(item.title)){
+    const hat=studio.source(source,item.img)||source;
+    const portrait=original.cloneNode(false);
+    portrait.src=hat;
+    original.replaceWith(portrait);
+    modelCap(portrait,item.img,hat);
+    continue;
+   }
    const cutout=studio.source(source,item.img);
    if(!cutout)continue;
    const image=original.cloneNode(false);
@@ -760,10 +833,19 @@ loadPresentation('assets/studio-merch.js?v=5',()=>{
     proof.src=cutout;
    }
   }
-  const detail=document.querySelector('.aj-preview-column');
+  const entry=store.lines[line]?.[new URLSearchParams(location.search).get('product')];
+  const detail=document.querySelector('#selected-product-image img');
+  if(detail&&entry&&/headwear|\bcap\b/i.test(entry.title)){
+   const source=assets[entry.img];
+   modelCap(detail,entry.img,studio.source(source,entry.img)||source,true);
+  }
   // Current garment canvases are authoritative; older photographic references are hidden.
  }else{
   const main=document.querySelector('main');
+  for(const photo of document.querySelectorAll('main img[src*="-cap.webp"]')){
+   const id=photo.src.split('/').pop().split('.')[0];
+   if(boardMerch.first.some(([name])=>name===id))modelCap(photo,id,studio.source(photo.src)||photo.src,!photo.closest('.tile'));
+  }
   if(main)studio.watch(main,'#grid .tile img, #k9-products .tile img, #individual-proof, .aj-dedicated-service #preview, .aj-dedicated-breed #preview, .aj-individual-designs > img');
  }
  loadPresentation('assets/merch-preview.js?v=2');
